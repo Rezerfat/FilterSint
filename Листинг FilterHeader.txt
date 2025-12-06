@@ -1,0 +1,28 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace Модуль_для_создания_фильтров_v2
+{
+    //[Serializable]
+    //[StructLayout(LayoutKind.Sequential)]
+    public class FilterHeader
+    {
+        public char[] sFlt = new char[4]; // Расширение фильтра (FLT, MLFT)
+        public ushort Channels; // Количество каналов
+        public ushort SRate; // Частота дискретизации
+        public short Fmin; // Минимальная частота фильтрации
+        public short Fmax; // Максимальная частота фильтрации
+        public short Qn; // Добротность на нижней частоте
+        public short Qv; // Добротность на верхней частоте
+        public short Qid; // Тип задания добротности (1 - экспоненциально,
+                          // (2 - линейно, 3 - по таблице)
+        public char SinCos; // "S" - синусная составляющая, "C" - косинусная
+        public float a; // Коэффициент точности для нахождения длины окна
+        public ushort[] i = new ushort[1024]; // Длина окна (Количество выборок по оси времени / 2)
+
+    }
+}

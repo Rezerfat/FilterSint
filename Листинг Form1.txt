@@ -1,0 +1,458 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Data;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Runtime.Serialization.Formatters.Binary;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace Модуль_для_создания_фильтров_v2
+{
+    public partial class Form1 : Form
+    {
+        public Form1()
+        {
+            InitializeComponent();
+           
+        }
+        public int MaxChannel = 1024; // Максимальное количество каналов
+        FilterHeader filterHeader = new FilterHeader(); // Создание экземпляра класса заголовка фильтра
+        int NPointForClass; // Количество точек аппроксимации, которое будет добавлено в экземляр класса Computations
+        Computations computations; // Cоздание класса Computations
+
+        // Функция проверки правильности ввода и заполнения заголовка фильтра (FilterHeader)
+
+        public bool TestInputData()
+        {
+            // Проверка считывания данных, содержащих количество каналов
+            try
+            {
+                if (Convert.ToInt32(ChannelsCount.Text) < 1 || Convert.ToInt32(ChannelsCount.Text) > 1024 || !int.TryParse(ChannelsCount.Text, out int resualt1) || ChannelsCount.Text == null)
+                {
+                    MessageBox.Show("Некорректное значение количества каналов");
+                    return false;
+                }
+                else filterHeader.Channels = Convert.ToUInt16(ChannelsCount.Text);
+            }
+
+            catch 
+            {
+                MessageBox.Show("Некорректное значение количества каналов");
+                return false;
+            }
+
+            // Проверка считывания данных, содержащих частоту дискретизации
+
+            try
+            {
+                if (Convert.ToInt32(SamplingRate.Text) < 1 || !int.TryParse(SamplingRate.Text, out int resualt2) || SamplingRate.Text == null)
+            {
+                MessageBox.Show("Некорректное значение частоты дискретизации");
+                return false;
+            }
+            else filterHeader.SRate = Convert.ToUInt16(SamplingRate.Text);
+            
+            }
+            catch
+            {
+                MessageBox.Show("Некорректное значение частоты дискретизации");
+                return false;
+            }
+
+            // Проверка считывания данных, содержащих нижнюю частоту фильтра
+
+            try
+            {
+                if (Convert.ToInt32(LowFrequencyOfFilter.Text) < 1 || !int.TryParse(LowFrequencyOfFilter.Text, out int resualt3) || LowFrequencyOfFilter.Text == null)
+            {
+                MessageBox.Show("Некорректное значение нижней частоты фильтра");
+                return false;
+            }
+            else filterHeader.Fmin = Convert.ToInt16(LowFrequencyOfFilter.Text);
+
+            }
+            catch
+            {
+                MessageBox.Show("Некорректное значение нижней частоты фильтра");
+                return false;
+            }
+
+
+            // Проверка считывания данных, содержащих верхнюю частоту фильтра
+
+            try
+            {
+                if (Convert.ToInt32(HighFrequencyOfFilter.Text) < 1 || !int.TryParse(HighFrequencyOfFilter.Text, out int resualt4) || HighFrequencyOfFilter.Text == null)
+            {
+                MessageBox.Show("Некорректное значение верхней частоты фильтра");
+                return false;
+            }
+            else filterHeader.Fmax = Convert.ToInt16(HighFrequencyOfFilter.Text);
+
+            }
+            catch
+            {
+                MessageBox.Show("Некорректное значение верхней частоты фильтра");
+                return false;
+            }
+
+            // Проверка считывания данных, содержащих значение добротности на нижней частоте
+
+            try
+            {
+                if (Convert.ToInt32(MinQualityFactor.Text) < 1 || !int.TryParse(MinQualityFactor.Text, out int resualt5) || MinQualityFactor.Text == null)
+            {
+                MessageBox.Show("Некорректное значение добротности на нижней частоте");
+                return false;
+            }
+            else filterHeader.Qn = Convert.ToInt16(MinQualityFactor.Text);
+
+            }
+            catch
+            {
+                MessageBox.Show("Некорректное значение добротности на нижней частоте");
+                return false;
+            }
+
+
+            // Проверка считывания данных, содержащих значение добротности на верхней частоте
+
+            try
+            {
+                if (Convert.ToInt32(MaxQualityFactor.Text) < 1 || !int.TryParse(MaxQualityFactor.Text, out int resualt6) || MaxQualityFactor.Text == null)
+            {
+                MessageBox.Show("Некорректное значение добротности на верхней частоте");
+                return false;
+            }
+            else filterHeader.Qv = Convert.ToInt16(MaxQualityFactor.Text);
+
+            }
+            catch
+            {
+                MessageBox.Show("Некорректное значение добротности на верхней частоте");
+                return false;
+            }
+
+            // Проверка считывания данных, содержащих коэффициент точности
+
+            try
+            {
+                string a  = AccuracyFactor.Text;
+                if (Convert.ToSingle(a) > 1 || Convert.ToSingle(a) < 0.01 || !float.TryParse(a, out float resualt7) || a == null)
+            {
+                MessageBox.Show("Некорректное значение коэффициента точности");
+                return false;
+            }
+            else filterHeader.a = Convert.ToSingle(AccuracyFactor.Text);
+
+            }
+            catch
+            {
+                MessageBox.Show("Некорректное значение коэффициента точности");
+                return false;
+            }
+
+            // Проверка, какой тип составляющей выбран (Cos или Sin)
+
+            if (SinButton.Checked == false && CosButton.Checked == false)
+            {
+                MessageBox.Show("Вы не выбрали составляющую (Cos или Sin)");
+                return false;
+            }
+            else if (SinButton.Checked == true) filterHeader.SinCos = 'S';
+            else if (CosButton.Checked == true) filterHeader.SinCos = 'C';
+
+            // Проверка, какой тип способ задания добротности выбран
+
+            if (ExpRadioButton.Checked == false && LinearRadioButton.Checked == false && TableRadioButton.Checked == false)
+            {
+                MessageBox.Show("Вы не выбрали тип задания добротности");
+                return false;
+            }
+            else if (ExpRadioButton.Checked == true) filterHeader.Qid = 1;
+            else if (LinearRadioButton.Checked == true) filterHeader.Qid = 2;
+            else if (TableRadioButton.Checked == true) filterHeader.Qid = 3;
+
+            // Проверка нужного количества точек аппроксимации
+           
+            if (filterHeader.Qid == 3) { 
+
+            try
+            {
+                if ((Convert.ToInt32(PointsCount.Text) < 4 || Convert.ToInt32(PointsCount.Text) > 256) || !int.TryParse(PointsCount.Text, out int resualt8) || PointsCount.Text == null)
+            {
+                MessageBox.Show("Количество точек должно быть в диапазоне от 4 до 256");
+                return false;
+            }
+            else NPointForClass = Convert.ToInt32(PointsCount.Text);
+
+            }
+            catch
+            {
+                MessageBox.Show("Количество точек должно быть в диапазоне от 4 до 256");
+                return false;
+            }
+
+            }
+
+            // Проверка имени файла и расширения
+
+            // Обрезка строки для получения расширения (.flt)
+
+            try
+            {
+            int count = NameOfFilter.Text.Length;
+            string Extension = NameOfFilter.Text.Substring(count - 4);
+            string Extension_with_simbol = NameOfFilter.Text.Substring(count - 5);
+                if (Extension != ".flt" || count < 5 || Extension_with_simbol[0] == ' ')
+            {
+                MessageBox.Show("Неверное имя файла или расширения");
+                return false;
+            }
+
+            }
+            catch
+            {
+                MessageBox.Show("Неверное имя файла или расширения");
+                return false;
+            }
+
+            return true;
+        }
+
+        // Обработка кнопки Cancel
+
+        private void CancelButton_Click(object sender, EventArgs e)
+        {
+            Application.Exit();
+        }
+
+        // Обработка кнопки OK
+        private void OkButton_Click(object sender, EventArgs e)
+        {
+
+            if (TestInputData() == true)
+            {
+                computations = new Computations(filterHeader); // Создание экземляра класса Computations
+                computations.NPoint = NPointForClass; // Добавление количества точек аппроксимации
+                ushort[] ChannelCoefficients = new ushort[filterHeader.Channels]; // Массив для записи длин окон;
+
+                // Проверка, нажата ли кнопка "Коррекция"
+
+                if (Correction.Checked == true)
+                {
+                    computations.CorrectionChecked = true;
+                }
+                else computations.CorrectionChecked = false;
+
+                // Вычисление исходных данных
+
+                computations.HighFrequencyAnalysis = (float)(2 * Math.PI * filterHeader.Fmax); // Вычисление верхней частоты анализа * 2pi
+                computations.LowFrequencyAnalysis = (float)(2 * Math.PI * filterHeader.Fmin); // Вычисление нижней частоты анализа * 2pi
+                computations.QuantizationStep = (float)(1.0 / filterHeader.SRate); // Вычисление шага квантования по времени
+
+                // Экспоненциальный способ задания добротности
+
+                if (filterHeader.Qid == 1)
+                {
+                    computations.QHigh = filterHeader.Qv; // Вычисление добротности на верхней частоте
+                    computations.QLow = filterHeader.Qn; // Вычисление добротности на нижней частоте
+                    computations.Step = (float)(1.0 / filterHeader.Channels) * (float) Math.Log(computations.HighFrequencyAnalysis / computations.LowFrequencyAnalysis); // Вычисление величины шага
+                    computations.QualityFactor = (float)Math.Log(computations.QHigh / computations.QLow) / filterHeader.Channels; // Вычисление коэффициента определения добротности в канале
+                }
+
+                // Линейный способ задания добротности
+
+                if (filterHeader.Qid == 2)
+                {
+                    computations.QHigh = filterHeader.Qv; // Вычисление добротности на верхней частоте
+                    computations.QLow = filterHeader.Qn; // Вычисление добротности на нижней частоте
+                    computations.Step = (1 / filterHeader.Channels) * (float)Math.Log(computations.HighFrequencyAnalysis / computations.LowFrequencyAnalysis); // Вычисление величины шага
+                    computations.QualityFactor = (computations.QHigh - computations.QLow) / filterHeader.Channels; // Вычисление коэффициента определения добротности в канале
+                }
+
+                // Табличный способ задания добротности (ДОРАБОТАТЬ!!!)
+
+                // Вычисление длин окон
+
+                for (int kk = 0; kk < filterHeader.Channels; kk ++)
+                {
+                    filterHeader.i[kk] = 0;
+                }
+
+                for (int kk = 0; kk < filterHeader.Channels; kk++)  
+                {
+                    if (filterHeader.Qid == 1)
+                    {
+                        filterHeader.i[kk] = (ushort)(Math.Truncate(2.4 * computations.QExpT(kk) * Math.Log(1 / filterHeader.a) * filterHeader.SRate / (computations.HighFrequencyAnalysis * Math.Exp(-kk * computations.Step))));
+                        ChannelCoefficients[kk] = filterHeader.i[kk];
+                    }
+
+                    if (filterHeader.Qid == 2)
+                    {
+                        filterHeader.i[kk] = (ushort)(Math.Truncate(2.4 * computations.QLinearT(kk) * Math.Log(1 / filterHeader.a) * filterHeader.SRate / (computations.HighFrequencyAnalysis * Math.Exp(-kk * computations.Step))));
+                        ChannelCoefficients[kk] = filterHeader.i[kk];
+                    }
+
+                    if (filterHeader.Qid == 3)
+                    {
+                        filterHeader.i[kk] = (ushort)(Math.Truncate(2.4 * computations.QTableT(kk) * Math.Log(1 / filterHeader.a) * filterHeader.SRate / (computations.HighFrequencyAnalysis * Math.Exp(-kk * computations.Step))));
+                        ChannelCoefficients[kk] = filterHeader.i[kk];
+                    }
+                }
+
+                  
+
+                    filterHeader.sFlt = "FLT".ToCharArray();
+                    string name_of_filter = $"E:\\{NameOfFilter.Text}"; // Путь к файлу
+
+                    // Проверка существования файла и его перезапись
+
+                    if (File.Exists(name_of_filter))
+                    {
+                        var dr = MessageBox.Show("Файл уже существует. Перезаписать?", "Подтверждение", MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
+                        if (dr == DialogResult.Cancel) return;
+                    }
+
+                // Запись заголовка фильтра в файл
+
+                using (var fsHeader = new StreamWriter(name_of_filter))
+                {
+                    fsHeader.WriteLine($"{filterHeader.sFlt}");
+                    fsHeader.WriteLine($"Расширение файла: FLT");
+                    fsHeader.WriteLine($"Количество каналов: {filterHeader.Channels}");
+                    fsHeader.WriteLine($"Частота дискретизации: {filterHeader.SRate}");
+                    fsHeader.WriteLine($"Нижняя частота фильтра: {filterHeader.Fmin}");
+                    fsHeader.WriteLine($"Верхняя частота фильтра:{filterHeader.Fmax}");
+                    fsHeader.WriteLine($"Добротность на нижней частоте: {filterHeader.Qn}");
+                    fsHeader.WriteLine($"Добротность на верхней частоте: {filterHeader.Qv}");
+                    if (filterHeader.Qid == 1) fsHeader.WriteLine($" Тип задания добротности: экспоненциально");
+                    if (filterHeader.Qid == 2) fsHeader.WriteLine($" Тип задания добротности: линейно");
+                    if (filterHeader.Qid == 3) fsHeader.WriteLine($" Тип задания добротности: таблично");
+                    fsHeader.WriteLine($"Косинусная/синусная составляющая: {filterHeader.SinCos}");
+                    fsHeader.WriteLine($"Коэффициент точности: {filterHeader.a}");
+                    fsHeader.WriteLine("Длины окон:");
+                    for (int i = 0; i < filterHeader.Channels; i++)
+                    {
+                        fsHeader.WriteLine($"{i} : {ChannelCoefficients[i]}");
+                    }
+                    for (int kk = 0; kk <= filterHeader.Channels - 1; kk++)
+                    {
+                        fsHeader.WriteLine();
+                        fsHeader.WriteLine($"{kk}:");
+                        fsHeader.WriteLine();
+                        for (int ii = -filterHeader.i[kk]; ii < filterHeader.i[kk]; ii++)
+                        {
+                            if (CosButton.Checked) fsHeader.Write($"{computations.Сharacteristic_h1T(ii, kk)} ");
+                            if (SinButton.Checked) fsHeader.Write($"{computations.Сharacteristic_h2T(ii, kk)} ");
+                        }
+                        fsHeader.WriteLine();
+                    } 
+                }
+
+                //using (Graphics graphics = CreateGraphics())
+                //{
+                //    graphics.Clear(BackColor);
+                //    using (Brush brush = new SolidBrush(Color.Red))
+                //    {
+                //        graphics.DrawString("Поиск максимума", Font, brush, ProgressBar.Left, ProgressBar.Top - 15);
+                //    }
+                //}
+
+                //ProgressBar.Minimum = 0;
+                //ProgressBar.Maximum = filterHeader.Channels;
+                //ProgressBar.Step = 1;
+
+                //double Zmin = 1e38;
+                //double Zmax = -1e38;
+
+                //using (var fsFilter = new FileStream(name_of_filter, FileMode.Open, FileAccess.Write))
+                //{
+                //    fsFilter.Seek(Marshal.SizeOf<FilterHeader>(), SeekOrigin.Begin);
+                //    for (int kk = 0; kk < filterHeader.Channels; kk++)
+                //    {
+                //        for (int ii = -filterHeader.i[kk]; ii <= filterHeader.i[kk]; ii++)
+                //        {
+                //            double r = 0;
+                //            if (CosButton.Checked) r = computations.Сharacteristic_h1T(ii, kk);
+                //            if (SinButton.Checked) r = computations.Сharacteristic_h2T(ii, kk);
+
+                //            byte[] bytes = BitConverter.GetBytes(r);
+                //            fsFilter.Write(bytes, 0, bytes.Length);
+
+                //        }
+                //        ProgressBar.PerformStep();
+                //    }
+                //}
+
+
+                //// ДОРАБАТЫВАТЬ!!!
+                ///**************************************************************/
+                //// Запись заголовка фильтра в файл
+
+                //using (var fsHeader = new FileStream(name_of_filter, FileMode.Create, FileAccess.Write)) 
+                //{
+                //    BinaryFormatter bf = new BinaryFormatter();
+                //    bf.Serialize(fsHeader, filterHeader);
+                //}
+
+                //using (Graphics graphics = CreateGraphics())
+                //{
+                //    graphics.Clear(BackColor);
+                //    using (Brush brush = new SolidBrush(Color.Red))
+                //    {
+                //        graphics.DrawString("Поиск максимума", Font, brush, ProgressBar.Left, ProgressBar.Top - 15);
+                //    }
+                //}
+
+                //ProgressBar.Minimum = 0;
+                //ProgressBar.Maximum = filterHeader.Channels;
+                //ProgressBar.Step = 1;
+
+                //double Zmin = 1e38;
+                //double Zmax = -1e38;
+
+                //using (var fsFilter = new FileStream(name_of_filter, FileMode.Open, FileAccess.Write))
+                //{
+                //    fsFilter.Seek(Marshal.SizeOf<FilterHeader>(),  SeekOrigin.Begin);
+                //    for (int kk = 0; kk < filterHeader.Channels; kk++)
+                //    {
+                //        for (int ii = -filterHeader.i[kk]; ii <= filterHeader.i[kk]; ii++)
+                //        {
+                //            double r = 0;
+                //            if (CosButton.Checked) r = computations.Сharacteristic_h1T(ii, kk);
+                //            if (SinButton.Checked) r = computations.Сharacteristic_h2T(ii, kk);
+
+                //            byte[] bytes = BitConverter.GetBytes(r);
+                //            fsFilter.Write(bytes, 0, bytes.Length);
+
+                //        }
+                //        ProgressBar.PerformStep();
+                //    }
+                //}
+
+                //ProgressBar.Value = 0;
+                //this.Close();
+
+                //string s = ((filterHeader.i[0] * 2) + 1).ToString();
+                //string s1 = ((filterHeader.i[filterHeader.Channels - 1] * 2) + 1).ToString();
+
+                //MessageBox.Show("Длина окна : " + s + "..." + s1, "Информация", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+                ///********************************************************/
+            }
+        }
+
+        // Обработка кнопки 
+        private void ViewingButton_Click(object sender, EventArgs e)
+        {
+
+        }
+    }
+}
